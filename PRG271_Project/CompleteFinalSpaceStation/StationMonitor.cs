@@ -1,91 +1,114 @@
-﻿using System;
+using System;
 using System.Threading;
 
 namespace ProjectSpaceStation
 {
     public delegate void AlertEventHandler(string message, double currentLevel);
-   
 
-    public class StationMonitor
+    public sealed class StationMonitor
     {
-        public event AlertEventHandler CriticalOxygenAlert;//first  required event
-        public event EventHandler OxygenRestoredAlert; // Our second required event
+        public event AlertEventHandler CriticalOxygenAlert;
+        public event EventHandler OxygenRestoredAlert;
 
-        private bool _isRunning = false;
-        private Thread _monitorThread;
         private readonly LifeSupportSystem _lifeSupport;
-        private readonly object _lockObject = new object(); //Thread safety lock
-        
+        private readonly object _sync = new object();
+        private readonly AutoResetEvent _stopSignal = new AutoResetEvent(false);
+        private Thread _monitorThread;
+        private volatile bool _isRunning;
+        private bool _criticalAlertActive;
 
         public StationMonitor(LifeSupportSystem lifeSupport)
         {
-            _lifeSupport = lifeSupport;
+            _lifeSupport = lifeSupport ?? throw new ArgumentNullException(nameof(lifeSupport));
         }
 
         public void Start()
         {
-            if (_isRunning) return;
-
-            _isRunning = true;
-
-            _monitorThread = new Thread(RunMonitor)
+            lock (_sync)
             {
-                IsBackground = true,
-                Name = "StationMonitoringThread"
-            };
+                if (_isRunning)
+                    return;
 
-            _monitorThread.Start();
-            Console.WriteLine("[SYSTEM] Background station monitoring thread stated.");
+                _stopSignal.Reset();
+                _isRunning = true;
+                _monitorThread = new Thread(RunMonitor)
+                {
+                    IsBackground = true,
+                    Name = "StationMonitoringThread"
+                };
+                _monitorThread.Start();
+            }
+
+            Console.WriteLine("[SYSTEM] Background station monitoring thread started.");
         }
 
         public void Stop()
         {
-            _isRunning = false;
-            Console.WriteLine("[SYSTEM] Stopping background monitoring thread...");
+            Thread threadToJoin;
+
+            lock (_sync)
+            {
+                _isRunning = false;
+                _stopSignal.Set();
+                threadToJoin = _monitorThread;
+                _monitorThread = null;
+            }
+
+            if (threadToJoin != null && threadToJoin != Thread.CurrentThread)
+                threadToJoin.Join(TimeSpan.FromSeconds(4));
+
+            Console.WriteLine("[SYSTEM] Background monitoring thread stopped.");
         }
 
         private void RunMonitor()
         {
-            while (_isRunning)
+            while (_isRunning && !_stopSignal.WaitOne(TimeSpan.FromSeconds(3)))
             {
-                bool lockTaken = false;
-                try
-                {
-                    Monitor.Enter(_lockObject, ref lockTaken);
+                bool raiseCriticalAlert = false;
+                double currentLevel;
 
+                lock (_sync)
+                {
                     _lifeSupport.DrainOxygen(1.5);
-                }
-                finally
-                {
-                    Monitor.Exit(_lockObject);
+                    currentLevel = _lifeSupport.StationOxygenReserve;
+
+                    if (currentLevel > 25.0)
+                        _criticalAlertActive = false;
+                    else if (currentLevel < 20.0 && !_criticalAlertActive)
+                    {
+                        _criticalAlertActive = true;
+                        raiseCriticalAlert = true;
+                    }
                 }
 
-                if (_lifeSupport.StationOxygenReserve < 20.0)
-                {
-                    CriticalOxygenAlert?.Invoke("[ALERT] Critical O2 Warning! Current Level:", _lifeSupport.StationOxygenReserve);
-                }
-
-                Thread.Sleep(3000);
+                if (raiseCriticalAlert)
+                    CriticalOxygenAlert?.Invoke(
+                        "[ALERT] Critical oxygen reserve. Current level:",
+                        currentLevel);
             }
         }
+
         public void ReplenishOxygen(double amount)
         {
-            lock (_lockObject)
+            if (amount <= 0)
+                throw new ArgumentOutOfRangeException(nameof(amount), "Oxygen replenishment must be positive.");
+
+            bool raiseRestoredAlert = false;
+
+            lock (_sync)
             {
-                // We use the _lifeSupport object to get and set the oxygen
-                _lifeSupport.StationOxygenReserve += amount;
+                double previousLevel = _lifeSupport.StationOxygenReserve;
+                _lifeSupport.AddOxygen(amount);
+                double currentLevel = _lifeSupport.StationOxygenReserve;
 
-                if (_lifeSupport.StationOxygenReserve > 100)
-                {
-                    _lifeSupport.StationOxygenReserve = 100;
-                }
+                if (currentLevel > 25.0)
+                    _criticalAlertActive = false;
 
-                // If oxygen is safely above 50%, trigger the second event
-                if (_lifeSupport.StationOxygenReserve > 50)
-                {
-                    OxygenRestoredAlert?.Invoke(this, EventArgs.Empty);
-                }
+                raiseRestoredAlert = previousLevel <= 50.0 && currentLevel > 50.0;
             }
+
+            if (raiseRestoredAlert)
+                OxygenRestoredAlert?.Invoke(this, EventArgs.Empty);
         }
     }
 }
