@@ -1,166 +1,211 @@
-﻿
 using System;
 using System.Collections.Generic;
-using System.Security.Principal;
 
 namespace ProjectSpaceStation
 {
-    class Program
+    internal static class Program
     {
-        static void Main(string[] args)
+        private static void Main(string[] args)
         {
-            try // start error check
+            StationMonitor monitor = null;
+
+            try
             {
-                Logger.Log("System Booting..."); // log start up
+                Logger.Log("System booting.");
 
                 LifeSupportSystem lifeSupport = new LifeSupportSystem("LS-01", 25.0, 15.0);
-                StationModule labModule = new StationModule("MOD-01", "Science Lab", 80.0, 45.0, isEssential: false);
-                SupplyPod supply = new SupplyPod("POD-99", "Resupply Alpha", 50.0, 120); // create supply pod
-                Astronaut hero = new Astronaut("A-99", "Dave", "Commander"); // make bonus astronaut
+                StationModule labModule = new StationModule(
+                    "MOD-01", "Science Lab", 80.0, 45.0, isEssential: false);
+                SupplyPod supply = new SupplyPod("POD-99", "Resupply Alpha", 50.0, 120);
+                Astronaut commander = new Astronaut("A-99", "Dave", "Commander");
+                Astronaut evaSpecialist = new Astronaut("A-100", "EVA Specialist", "Specialist");
 
-                // Crew roster for create/remove operations (initialize with the hero)
-                List<Astronaut> crew = new List<Astronaut> { hero };
+                List<Astronaut> crew = new List<Astronaut> { commander, evaSpecialist };
+                List<IEntity> allEntities = new List<IEntity>
+                {
+                    lifeSupport, labModule, supply, commander, evaSpecialist
+                };
 
-                List<IEntity> allEntities = new List<IEntity> { lifeSupport, labModule, supply, hero }; // list all entities
-
-                var consumer = new List<IPowerConsumer> { labModule };
-                StationMonitor monitor = new StationMonitor(lifeSupport);
-                PowerManager powerManager = new PowerManager(consumer, monitor);
-
+                List<IPowerConsumer> consumers = new List<IPowerConsumer> { labModule };
+                monitor = new StationMonitor(lifeSupport);
+                PowerManager powerManager = new PowerManager(consumers, monitor);
                 monitor.CriticalOxygenAlert += powerManager.OnCriticalOxygenAlert;
-                monitor.CriticalOxygenAlert += (msg, lvl) => Logger.Log(msg + lvl); // log critical alerts
-
+                monitor.CriticalOxygenAlert += (message, level) =>
+                    Logger.Log(message + " " + level.ToString("F1") + "%");
                 monitor.Start();
 
-                bool isRunning = true; // flag for loop
-
-                while (isRunning) // main interactive loop
+                bool isRunning = true;
+                while (isRunning)
                 {
-                    
-                    Console.WriteLine("\n--- STATION MENU ---"); // show menu header
-                    Console.WriteLine("1. Check Status"); // show option 1
-                    Console.WriteLine("2. Dock Resupply"); // show option 2
-                    Console.WriteLine("3. Start EVA"); // show option 3
-                    Console.WriteLine("4. End EVA"); // show option 4
-                    Console.WriteLine("5. Exit System"); // show option 5
-                    Console.WriteLine("6. Hire New Astronaut (Create)");
-                    Console.WriteLine("7. Remove Astronaut (Remove)");
-                    Console.Write("Select option: "); // prompt user input
+                    Console.WriteLine();
+                    Console.WriteLine("--- ORBITAL COMMAND CONSOLE ---");
+                    Console.WriteLine("1. Check station status");
+                    Console.WriteLine("2. Dock resupply pod");
+                    Console.WriteLine("3. Start EVA");
+                    Console.WriteLine("4. End EVA");
+                    Console.WriteLine("5. Exit system");
+                    Console.WriteLine("6. Hire astronaut");
+                    Console.WriteLine("7. Remove astronaut");
+                    Console.Write("Select option: ");
 
-                    string choice = Console.ReadLine(); // read user input
+                    string choice = Console.ReadLine();
+                    if (choice == null)
+                        break;
 
-                    switch (choice) // check user input
+                    switch (choice.Trim())
                     {
                         case "1":
-                            Console.Clear(); // clear console for status display
-                            Console.WriteLine("\n--- SYSTEM STATUS ---"); // print status header
-                            foreach (var entity in allEntities) // loop through entities
-                            {
-                                Console.WriteLine(entity.GetStatus()); // print entity status
-                            }
+                            ClearConsole();
+                            Console.WriteLine("--- SYSTEM STATUS ---");
+                            foreach (IEntity entity in allEntities)
+                                Console.WriteLine(entity.GetStatus());
+                            Console.WriteLine("Crew roster: " + crew.Count + " astronaut(s)");
                             break;
 
                         case "2":
-                            Console.Clear(); // clear console for status display
-                            if (!supply.IsDocked) // check if docked
+                            ClearConsole();
+                            if (supply.IsDocked)
                             {
-                                
-                                supply.MarkDocked(); // dock the pod
-                                lifeSupport.AddOxygen(supply.OxygenCargo); // add pod oxygen
-                                Console.WriteLine("Pod docked successfully!"); // print success message
-                                Logger.Log("Supply pod docked."); // log pod dock
-                                monitor.ReplenishOxygen(50.0);
+                                Console.WriteLine("The supply pod has already been docked.");
+                                break;
                             }
-                            else // if already docked
-                            {
-                                Console.WriteLine("Pod already docked."); // print fail message
-                            }
+
+                            supply.MarkDocked();
+                            monitor.ReplenishOxygen(supply.OxygenCargo);
+                            Console.WriteLine("Supply pod docked. Oxygen reserve replenished.");
+                            Logger.Log("Supply pod docked; oxygen replenished.");
                             break;
 
                         case "3":
-                            Console.Clear(); // clear console for status display
-                            try // try EVA
+                            ClearConsole();
+                            Console.Write("Enter EVA buddy ID: ");
+                            string buddyId = Console.ReadLine();
+                            Astronaut buddy = crew.Find(
+                                member => string.Equals(member.Id, buddyId, StringComparison.OrdinalIgnoreCase));
+
+                            if (buddy == null)
                             {
-                                if (hero.StartEva("B-88")) // start space walk
-                                {
-                                    Console.WriteLine("EVA started successfully."); // print success
-                                    Logger.Log("EVA started."); // log spacewalk start
-                                }
+                                Console.WriteLine("EVA buddy not found in the active crew roster.");
+                                break;
                             }
-                            catch (SpaceStationException ex) // catch custom error
+                            if (ReferenceEquals(buddy, commander) || !buddy.IsOnDuty || buddy.IsOnEva)
                             {
-                                Console.WriteLine($"  [EVA FAILED] {ex.Message}"); // print custom message
-                                Logger.Log($"EVA Error: {ex.Message}"); // log custom error
+                                Console.WriteLine("The selected crew member is not available as an EVA buddy.");
+                                break;
+                            }
+
+                            try
+                            {
+                                commander.StartEva(buddy.Id);
+                                Console.WriteLine("EVA started. Buddy assigned: " + buddy.Name);
+                                Logger.Log("EVA started for " + commander.Id + " with buddy " + buddy.Id + ".");
+                            }
+                            catch (SpaceStationException ex)
+                            {
+                                Console.WriteLine("[EVA FAILED] " + ex.Message);
+                                Logger.Log("EVA error: " + ex.Message);
                             }
                             break;
 
                         case "4":
-                            Console.Clear(); // clear console for status display
-                            if (hero.EndEva()) // end space walk
+                            ClearConsole();
+                            if (commander.EndEva())
                             {
-                                Console.WriteLine("EVA ended safely."); // print success message
-                                Logger.Log("EVA ended."); // log spacewalk end
+                                Console.WriteLine("EVA ended safely.");
+                                Logger.Log("EVA ended for " + commander.Id + ".");
                             }
                             break;
 
                         case "5":
-                            Console.Clear(); // clear console for status display
-                            isRunning = false; // end the loop
+                            isRunning = false;
                             break;
+
                         case "6":
-                            Console.Clear(); // clear console for status display
+                            ClearConsole();
                             Console.Write("Enter new astronaut ID: ");
                             string newId = Console.ReadLine();
                             Console.Write("Enter new astronaut name: ");
                             string newName = Console.ReadLine();
+
                             try
                             {
-                                Astronaut rookie = new Astronaut(newId, newName, "Rookie");
-                                crew.Add(rookie); // Satisfies "Creation" rubric
-                                Console.WriteLine($"{newName} has boarded the station.");
+                                if (string.IsNullOrWhiteSpace(newId) || string.IsNullOrWhiteSpace(newName))
+                                    throw new SpaceStationException("Astronaut ID and name are required.");
+
+                                if (crew.Exists(member => string.Equals(
+                                    member.Id, newId.Trim(), StringComparison.OrdinalIgnoreCase)))
+                                    throw new SpaceStationException("An astronaut with that ID already exists.");
+
+                                Astronaut rookie = new Astronaut(newId.Trim(), newName.Trim(), "Rookie");
+                                crew.Add(rookie);
+                                allEntities.Add(rookie);
+                                Console.WriteLine(rookie.Name + " has boarded the station.");
+                                Logger.Log("Crew member added: " + rookie.Id + ".");
                             }
-                            catch (Exception ex)
+                            catch (SpaceStationException ex)
                             {
-                                Console.WriteLine($"Error adding crew: {ex.Message}");
+                                Console.WriteLine("Unable to add crew member: " + ex.Message);
+                                Logger.Log("Crew addition rejected: " + ex.Message);
                             }
-                            finally // Satisfies "finally block" rubric
+                            finally
                             {
-                                Logger.Log($"Attempted to modify crew roster. Current count: {crew.Count}");
+                                Logger.Log("Crew roster update attempted. Current count: " + crew.Count + ".");
                             }
                             break;
 
                         case "7":
-                            Console.Clear(); // clear console for status display
-                            Console.Write("Enter the ID of the Astronaut to remove (e.g., A-123): ");
+                            ClearConsole();
+                            Console.Write("Enter astronaut ID to remove: ");
                             string removeId = Console.ReadLine();
+                            Astronaut toRemove = crew.Find(
+                                member => string.Equals(member.Id, removeId, StringComparison.OrdinalIgnoreCase));
 
-                            var toRemove = crew.Find(c => c.Id == removeId);
-                            if (toRemove != null)
-                            {
-                                crew.Remove(toRemove); // Satisfies "Removal" rubric
-                                Console.WriteLine($"{toRemove.Name} has left the station.");
-                                Logger.Log($"{toRemove.Name} was removed from the station.");
-                            }
-                            else
+                            if (toRemove == null)
                             {
                                 Console.WriteLine("Astronaut not found. Check the ID and try again.");
                             }
+                            else if (toRemove.IsOnEva)
+                            {
+                                Console.WriteLine("An astronaut cannot be removed while on EVA.");
+                            }
+                            else if (ReferenceEquals(toRemove, commander))
+                            {
+                                Console.WriteLine("The active commander cannot be removed from this simulation.");
+                            }
+                            else
+                            {
+                                crew.Remove(toRemove);
+                                allEntities.Remove(toRemove);
+                                Console.WriteLine(toRemove.Name + " has left the station.");
+                                Logger.Log("Crew member removed: " + toRemove.Id + ".");
+                            }
                             break;
 
-                        default: // handle bad input
-                            Console.WriteLine("Invalid option selected."); // print error message
+                        default:
+                            Console.WriteLine("Invalid option. Choose a number from 1 to 7.");
                             break;
                     }
                 }
-
-                monitor.Stop();
-                Logger.Log("System Shut Down."); // log shut down
             }
-            catch (Exception ex) // catch any crash
+            catch (Exception ex)
             {
-                Console.WriteLine("System crashed!"); // print crash info
-                Logger.Log("CRASH: " + ex.Message); // log the crash
+                Console.WriteLine("System error: " + ex.Message);
+                Logger.Log("SYSTEM ERROR: " + ex);
             }
+            finally
+            {
+                if (monitor != null)
+                    monitor.Stop();
+
+                Logger.Log("System shut down.");
+                Console.WriteLine("Orbital Command Console shut down.");
+            }
+        }
+
+        private static void ClearConsole()
+        {
+            if (!Console.IsInputRedirected && !Console.IsOutputRedirected)
+                Console.Clear();
         }
     }
 }
