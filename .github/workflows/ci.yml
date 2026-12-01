@@ -1,0 +1,32 @@
+name: Space Station Console CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build .NET Framework console application
+        run: msbuild "PRG271_Project/CompleteFinalSpaceStation/CompleteFinalSpaceStation.csproj" /m /p:Configuration=Release /p:Platform=AnyCPU /verbosity:minimal
+      - name: Run domain and background-thread regression checks
+        run: dotnet run --project tests/DomainChecks.csproj --configuration Release
+      - name: Smoke test interactive console exit
+        shell: pwsh
+        run: |
+          $output = "5" | & ".\PRG271_Project\CompleteFinalSpaceStation\bin\Release\CompleteFinalSpaceStation.exe"
+          $output | Write-Output
+          if ($LASTEXITCODE -ne 0) { throw "Console application exited with code $LASTEXITCODE" }
+          if (($output -join [Environment]::NewLine) -notmatch "ORBITAL COMMAND CONSOLE") { throw "Menu did not render." }
+          if (($output -join [Environment]::NewLine) -notmatch "shut down") { throw "Application did not shut down cleanly." }
