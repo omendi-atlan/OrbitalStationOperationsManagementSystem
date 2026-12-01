@@ -1,57 +1,54 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
-using System.Threading;
 
 namespace ProjectSpaceStation
 {
-    public class PowerManager
+    public sealed class PowerManager
     {
-        public bool b = true;
-        private readonly List<IPowerConsumer> _consumers;
+        private readonly IList<IPowerConsumer> _consumers;
+        private readonly object _sync = new object();
 
-        public PowerManager(List<IPowerConsumer> consumers, StationMonitor monitor)
+        public PowerManager(IList<IPowerConsumer> consumers, StationMonitor monitor)
         {
-            _consumers = consumers;
+            _consumers = consumers ?? throw new ArgumentNullException(nameof(consumers));
+            if (monitor == null)
+                throw new ArgumentNullException(nameof(monitor));
 
-            // Subscribe to monitor events so the power manager can react when oxygen is restored
-            if (monitor != null)
-            {
-                monitor.OxygenRestoredAlert += HandleOxygenRestored;
-            }
+            monitor.OxygenRestoredAlert += HandleOxygenRestored;
         }
 
         public void OnCriticalOxygenAlert(string message, double currentLevel)
         {
-            if ((currentLevel == 0) && (b == true)) 
-            {
-                Console.WriteLine("\n[POWER MANAGER] CRITICAL ALERT: Oxygen levels have dropped to 0%! Immediate action required!");
-                b= false;
-            }
-            else if (currentLevel > 1)
-            {
-                
-                Console.WriteLine($"\n[POWER MANAGER] {message} Level: {currentLevel:F1}%. Initiating power-shedding...");
+            string levelText = currentLevel <= 0
+                ? "Oxygen reserve exhausted."
+                : message + " " + currentLevel.ToString("F1") + "%.";
 
-                foreach (var consumer in _consumers)
+            Console.WriteLine("\n[POWER MANAGER] " + levelText + " Initiating emergency power-shedding.");
+            Logger.Log("Power-shedding initiated at oxygen level " + currentLevel.ToString("F1") + "%.");
+
+            lock (_sync)
+            {
+                foreach (IPowerConsumer consumer in _consumers)
                 {
                     if (!consumer.IsEssential && consumer.IsOnline)
-                    {
-                        consumer.ShutDown("Emergency O2 Preservation");
-                    }
-                }
-            }
-        }
-        private void HandleOxygenRestored(object sender, EventArgs e)
-        {
-            Console.WriteLine("\n[POWER MANAGER] Oxygen stable. Booting up non-essential systems...");
-            foreach (var module in _consumers)
-            {
-                if (!module.IsEssential && !module.IsOnline)
-                {
-                    module.PowerOn();
+                        consumer.ShutDown("Emergency oxygen preservation");
                 }
             }
         }
 
+        private void HandleOxygenRestored(object sender, EventArgs e)
+        {
+            Console.WriteLine("\n[POWER MANAGER] Oxygen reserve restored. Restarting non-essential systems.");
+            Logger.Log("Oxygen restored; restarting non-essential systems.");
+
+            lock (_sync)
+            {
+                foreach (IPowerConsumer consumer in _consumers)
+                {
+                    if (!consumer.IsEssential && !consumer.IsOnline)
+                        consumer.PowerOn();
+                }
+            }
+        }
     }
 }
