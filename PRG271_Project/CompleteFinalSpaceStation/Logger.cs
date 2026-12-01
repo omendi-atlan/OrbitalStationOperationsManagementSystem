@@ -1,24 +1,32 @@
-﻿using System;
+using System;
+using System.IO;
 
 namespace ProjectSpaceStation
 {
-    /// <summary>
-    /// File logging tool.
-    /// </summary>
-    public static class Logger // saves to file
+    public static class Logger
     {
-        /// <summary>
-        /// Writes log text.
-        /// </summary>
-        public static void Log(string message) // write log message
+        private static readonly object Sync = new object();
+
+        public static void Log(string message)
         {
-            try // handle file errors
+            try
             {
-                System.IO.File.AppendAllText("log.txt", message + Environment.NewLine); // save the text
+                string directory = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "OrbitalCommandConsole");
+                Directory.CreateDirectory(directory);
+                string path = Path.Combine(directory, "log.txt");
+
+                lock (Sync)
+                    File.AppendAllText(path, DateTime.UtcNow.ToString("O") + " | " + message + Environment.NewLine);
             }
-            catch (Exception) // if save fails
+            catch (IOException)
             {
-                Console.WriteLine("Log save failed!"); // print error warning
+                Console.WriteLine("[WARNING] Log file could not be written.");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine("[WARNING] Permission denied while writing the log file.");
             }
         }
     }
