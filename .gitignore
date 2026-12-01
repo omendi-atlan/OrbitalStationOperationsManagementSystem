@@ -1,0 +1,20 @@
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.cache
+*.pdb
+*.exe
+*.dll
+
+# Build output
+**/bin/
+**/obj/
+
+# Runtime logs
+log.txt
+*.log
+
+# OS/editor files
+.DS_Store
+Thumbs.db
