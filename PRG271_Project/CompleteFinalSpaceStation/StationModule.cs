@@ -12,8 +12,7 @@ namespace ProjectSpaceStation
             get { return _oxygenPercent; }
             set
             {
-                if (double.IsNaN(value) || double.IsInfinity(value))
-                    throw new ArgumentOutOfRangeException(nameof(value));
+                EnsureFinite(value, nameof(value));
                 _oxygenPercent = Math.Max(0.0, Math.Min(100.0, value));
             }
         }
@@ -23,8 +22,9 @@ namespace ProjectSpaceStation
             get { return _powerDrawKw; }
             private set
             {
-                if (double.IsNaN(value) || double.IsInfinity(value) || value < 0)
-                    throw new ArgumentOutOfRangeException(nameof(value), "Power draw must be a finite non-negative value.");
+                EnsureFinite(value, nameof(value));
+                if (value < 0)
+                    throw new ArgumentOutOfRangeException(nameof(value), "Power draw must be non-negative.");
                 _powerDrawKw = value;
             }
         }
@@ -47,7 +47,7 @@ namespace ProjectSpaceStation
                 return;
 
             IsOnline = false;
-            Console.WriteLine("  [POWER] Module '" + Name + "' shut down: " + reason);
+            Console.WriteLine("  [POWER] Module '" + Name + "' shut down: " + (reason ?? "No reason supplied."));
         }
 
         public void PowerOn()
@@ -61,10 +61,17 @@ namespace ProjectSpaceStation
 
         public void DrainOxygen(double amount)
         {
+            EnsureFinite(amount, nameof(amount));
             if (amount < 0)
                 throw new ArgumentOutOfRangeException(nameof(amount), "Oxygen drain cannot be negative.");
             if (IsOnline)
                 OxygenPercent = Math.Max(0, OxygenPercent - amount);
+        }
+
+        private static void EnsureFinite(double value, string parameterName)
+        {
+            if (double.IsNaN(value) || double.IsInfinity(value))
+                throw new ArgumentOutOfRangeException(parameterName, "Value must be finite.");
         }
 
         public override string GetStatus()
