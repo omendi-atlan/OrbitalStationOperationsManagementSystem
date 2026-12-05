@@ -1,44 +1,49 @@
-﻿using System;
+using System;
 
 namespace ProjectSpaceStation
 {
-    // <summary>
-    // Incoming supply pod. Can be docked to restock oxygen / power buffers.
     public class SupplyPod : Entity
     {
-        private double _oxygenCargo;
-        private int _estimatedDockSeconds;
+        private readonly object _sync = new object();
 
-        public double OxygenCargo
-        {
-            get => _oxygenCargo;
-            private set => _oxygenCargo = Math.Max(0, value);
-        }
-
-        public int EstimatedDockSeconds
-        {
-            get => _estimatedDockSeconds;
-            private set => _estimatedDockSeconds = Math.Max(1, value);
-        }
-
+        public double OxygenCargo { get; private set; }
+        public int EstimatedDockSeconds { get; private set; }
         public bool IsDocked { get; private set; }
 
         public SupplyPod(string id, string name, double oxygenCargo, int estimatedDockSeconds)
             : base(id, name)
         {
+            if (double.IsNaN(oxygenCargo) || double.IsInfinity(oxygenCargo) || oxygenCargo <= 0)
+                throw new ArgumentOutOfRangeException(nameof(oxygenCargo), "Oxygen cargo must be a finite positive value.");
+            if (estimatedDockSeconds < 1)
+                throw new ArgumentOutOfRangeException(nameof(estimatedDockSeconds), "Docking estimate must be at least one second.");
+
             OxygenCargo = oxygenCargo;
             EstimatedDockSeconds = estimatedDockSeconds;
             IsDocked = false;
         }
 
-        public void MarkDocked()
+        public void DockTo(StationMonitor monitor)
         {
-            IsDocked = true;
+            if (monitor == null)
+                throw new ArgumentNullException(nameof(monitor));
+
+            lock (_sync)
+            {
+                if (IsDocked)
+                    throw new InvalidOperationException("This supply pod has already been docked.");
+
+                // Replenish first. If that operation fails, the pod remains available to retry.
+                monitor.ReplenishOxygen(OxygenCargo);
+                IsDocked = true;
+            }
         }
 
         public override string GetStatus()
         {
-            return $"Pod {Name} [{Id}] | O2 cargo: {OxygenCargo:F1}% | ETA: {EstimatedDockSeconds}s | {(IsDocked ? "DOCKED" : "IN TRANSIT")}";
+            return string.Format(
+                "Pod {0} [{1}] | O2 cargo: {2:F1}% | ETA: {3}s | {4}",
+                Name, Id, OxygenCargo, EstimatedDockSeconds, IsDocked ? "DOCKED" : "IN TRANSIT");
         }
     }
 }
