@@ -1,69 +1,43 @@
-# Orbital Command Console — Space Station Operations
+# OSOMS — Orbital Station Operations Management System
 
-**PRG271 / PRG2781 C# console-based operations simulation**
+A C# console-based orbital-station operations simulation focused on crew lifecycle management, EVA safety, life-support monitoring, emergency power management and supply-pod replenishment.
 
-This repository contains a restored C# console application and its original static project showcase. The assessed application is the console program; the website is a presentation layer.
-
-## What the system does
-
-- Tracks station life-support oxygen reserves and station-module status.
-- Drains oxygen on an independent background monitoring thread.
-- Raises a critical oxygen event when reserves fall below the safety threshold.
-- Automatically sheds non-essential module power during a critical oxygen event.
-- Restores non-essential modules when oxygen recovers above the restoration threshold.
-- Docks a resupply pod and replenishes oxygen exactly once.
-- Manages a crew roster, validates EVA buddy availability, and prevents removal of an astronaut while on EVA.
-- Demonstrates encapsulation, abstraction, inheritance, polymorphism, interfaces, custom exceptions, delegates/events, threading, locking and file logging.
-
-## Requirements
-
-- Windows 10 or later
-- Visual Studio 2022 or MSBuild
-- .NET Framework 4.7.2 Developer Pack
-- .NET 10 SDK for the standalone domain regression checks
-
-## Build and run the console application
-
-From the repository root in PowerShell:
-
-```powershell
-msbuild "PRG271_Project/CompleteFinalSpaceStation/CompleteFinalSpaceStation.csproj" /p:Configuration=Release /p:Platform=AnyCPU
-& ".\PRG271_Project\CompleteFinalSpaceStation\bin\Release\CompleteFinalSpaceStation.exe"
-```
-
-The application writes its log to the current Windows user's Local Application Data folder under `OrbitalCommandConsole/log.txt`.
-
-## Menu
-
-1. Check station status
-2. Dock resupply pod
-3. Start EVA
-4. End EVA
-5. Exit system
-6. Hire astronaut
-7. Remove astronaut
-
-The default roster contains a commander and an EVA specialist so the EVA workflow can be demonstrated immediately.
-
-## Run automated domain checks
-
-```powershell
-dotnet run --project tests/DomainChecks.csproj --configuration Release
-```
-
-The checks cover oxygen bounds, invalid drain values, module power state, EVA lifecycle and invalid transitions, background monitoring, critical alerts, power shedding, oxygen restoration and supply-pod docking.
-
-## Showcase website
-
-The static showcase is in `docs/`. Open `docs/index.html` locally or serve it with a local static server. GitHub Pages can publish from the `docs` folder.
+## Core capabilities
+- Crew management: add and remove astronauts while preserving roster consistency.
+- EVA lifecycle: assign a two-person team, maintain reciprocal buddy references, prevent reuse of an astronaut already outside, and return both crew members to duty together.
+- Life support: monitor station oxygen reserves and enforce bounded, finite numeric values.
+- Background monitoring: run a dedicated monitoring thread with controlled start/stop behavior.
+- Emergency power management: shed non-essential loads at critical oxygen levels and restore them after replenishment.
+- Supply operations: dock a supply pod once and apply its oxygen cargo before committing the docked state.
+- Operational logging for system lifecycle and critical operations.
 
 ## Repository layout
+- PRG271_Project/CompleteFinalSpaceStation/: legacy .NET Framework console application and domain classes.
+- tests/: .NET 10 domain regression checks.
+- .github/workflows/: automated build and regression workflow.
 
-- `PRG271_Project/CompleteFinalSpaceStation/` — C# console application and project file
-- `tests/` — dependency-free domain/integration regression checks
-- `docs/` — static portfolio showcase, assets and downloadable source excerpts
-- `.github/workflows/ci.yml` — Windows build and automated validation
+## Requirements
+- Windows with the .NET Framework 4.7.2 Developer Pack for the legacy console application.
+- .NET 10 SDK for the cross-platform domain regression checks, as configured in CI.
 
-## Operational limitations
+## Build and run
+Open PRG271_Project/CompleteFinalSpaceStation/CompleteFinalSpaceStation.csproj in Visual Studio and build in Release configuration. Run the generated console executable.
 
-This is an educational simulation, not a real spacecraft control system. Oxygen and power values are simulated, the crew roster is in-memory, and log files are local to one Windows user. It is not designed for real-life safety-critical use.
+## Run regression checks
+From the repository root:
+dotnet run --project tests/DomainChecks.csproj
+
+The checks cover null/blank identity validation, NaN/infinity rejection, oxygen bounds, reciprocal EVA transitions, monitoring lifecycle, event-subscriber isolation, emergency power shedding/restoration and supply-pod docking.
+
+## Safety and correctness notes
+- Domain constructors reject missing identity fields rather than silently creating placeholder IDs.
+- Oxygen and power inputs reject NaN, infinity and invalid negative values.
+- EVA state changes are coordinated for both crew members under a shared synchronization lock.
+- Monitoring prevents a second worker from starting while a previous worker is still alive.
+- Alert subscribers are isolated so one failing handler does not prevent later handlers from receiving the alert.
+- Power managers validate and snapshot their consumer collection instead of retaining a caller-mutable list.
+
+## Project identity
+Product name: OSOMS
+Full name: Orbital Station Operations Management System
+Repository: https://github.com/omendi-atlan/OrbitalStationOperationsManagementSystem
