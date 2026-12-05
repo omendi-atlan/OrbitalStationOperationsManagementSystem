@@ -38,7 +38,7 @@ namespace ProjectSpaceStation
                 while (isRunning)
                 {
                     Console.WriteLine();
-                    Console.WriteLine("--- ORBITAL COMMAND CONSOLE ---");
+                    Console.WriteLine("--- OSOMS: ORBITAL STATION OPERATIONS ---");
                     Console.WriteLine("1. Check station status");
                     Console.WriteLine("2. Dock resupply pod");
                     Console.WriteLine("3. Start EVA");
@@ -64,16 +64,16 @@ namespace ProjectSpaceStation
 
                         case "2":
                             ClearConsole();
-                            if (supply.IsDocked)
+                            try
                             {
-                                Console.WriteLine("The supply pod has already been docked.");
-                                break;
+                                supply.DockTo(monitor);
+                                Console.WriteLine("Supply pod docked. Oxygen reserve replenished.");
+                                Logger.Log("Supply pod docked; oxygen replenished.");
                             }
-
-                            supply.MarkDocked();
-                            monitor.ReplenishOxygen(supply.OxygenCargo);
-                            Console.WriteLine("Supply pod docked. Oxygen reserve replenished.");
-                            Logger.Log("Supply pod docked; oxygen replenished.");
+                            catch (InvalidOperationException ex)
+                            {
+                                Console.WriteLine(ex.Message);
+                            }
                             break;
 
                         case "3":
@@ -88,15 +88,15 @@ namespace ProjectSpaceStation
                                 Console.WriteLine("EVA buddy not found in the active crew roster.");
                                 break;
                             }
-                            if (ReferenceEquals(buddy, commander) || !buddy.IsOnDuty || buddy.IsOnEva)
+                            if (ReferenceEquals(buddy, commander))
                             {
-                                Console.WriteLine("The selected crew member is not available as an EVA buddy.");
+                                Console.WriteLine("The commander cannot be their own EVA buddy.");
                                 break;
                             }
 
                             try
                             {
-                                commander.StartEva(buddy.Id);
+                                commander.StartEva(buddy);
                                 Console.WriteLine("EVA started. Buddy assigned: " + buddy.Name);
                                 Logger.Log("EVA started for " + commander.Id + " with buddy " + buddy.Id + ".");
                             }
@@ -111,7 +111,7 @@ namespace ProjectSpaceStation
                             ClearConsole();
                             if (commander.EndEva())
                             {
-                                Console.WriteLine("EVA ended safely.");
+                                Console.WriteLine("EVA ended safely. Both crew members returned to duty.");
                                 Logger.Log("EVA ended for " + commander.Id + ".");
                             }
                             break;
@@ -198,7 +198,7 @@ namespace ProjectSpaceStation
                     monitor.Stop();
 
                 Logger.Log("System shut down.");
-                Console.WriteLine("Orbital Command Console shut down.");
+                Console.WriteLine("OSOMS shut down.");
             }
         }
 
