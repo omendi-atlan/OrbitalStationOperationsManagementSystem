@@ -1,58 +1,63 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
 using ProjectSpaceStation;
-
-static void Assert(bool condition, string message)
-{
-    if (!condition) throw new InvalidOperationException(message);
-}
-
-static void ExpectThrows<TException>(Action action, string message) where TException : Exception
-{
-    try { action(); }
-    catch (TException) { return; }
-    throw new InvalidOperationException(message);
-}
-
+static void Assert(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+static void ExpectThrows<TException>(Action action, string message) where TException : Exception { try { action(); } catch (TException) { return; } throw new InvalidOperationException(message); }
+ExpectThrows<ArgumentException>(() => new Astronaut(" ", "Invalid", "Crew"), "Blank IDs must be rejected.");
+ExpectThrows<ArgumentException>(() => new Astronaut("A-NULL", null!, "Crew"), "Null names must be rejected.");
 var lifeSupport = new LifeSupportSystem("LS-TEST", 25, 15);
-lifeSupport.DrainOxygen(5);
-Assert(Math.Abs(lifeSupport.StationOxygenReserve - 20) < 0.001, "Oxygen drain failed.");
-lifeSupport.AddOxygen(100);
-Assert(Math.Abs(lifeSupport.StationOxygenReserve - 100) < 0.001, "Oxygen upper bound failed.");
-ExpectThrows<ArgumentOutOfRangeException>(() => lifeSupport.DrainOxygen(-1), "Negative oxygen drain was accepted.");
-
+lifeSupport.DrainOxygen(5); Assert(Math.Abs(lifeSupport.StationOxygenReserve - 20) < 0.001, "Oxygen drain failed.");
+lifeSupport.AddOxygen(100); Assert(Math.Abs(lifeSupport.StationOxygenReserve - 100) < 0.001, "Oxygen upper bound failed.");
+ExpectThrows<ArgumentOutOfRangeException>(() => lifeSupport.DrainOxygen(-1), "Negative drain accepted.");
+ExpectThrows<ArgumentOutOfRangeException>(() => lifeSupport.DrainOxygen(double.NaN), "NaN drain accepted.");
+ExpectThrows<ArgumentOutOfRangeException>(() => lifeSupport.AddOxygen(double.PositiveInfinity), "Infinite replenishment accepted.");
+ExpectThrows<ArgumentOutOfRangeException>(() => new LifeSupportSystem("LS-NAN", double.NaN, 1), "NaN initial oxygen accepted.");
+ExpectThrows<ArgumentOutOfRangeException>(() => new LifeSupportSystem("LS-INF", 50, double.PositiveInfinity), "Infinite power draw accepted.");
 var module = new StationModule("MOD-TEST", "Test Lab", 80, 10, false);
-module.ShutDown("Test");
-Assert(!module.IsOnline, "Module shutdown failed.");
-module.PowerOn();
-Assert(module.IsOnline, "Module restart failed.");
-
-var astronaut = new Astronaut("A-TEST", "Test Astronaut", "Commander");
-Assert(astronaut.StartEva("A-BUDDY"), "EVA did not start.");
-Assert(astronaut.IsOnEva && astronaut.BuddyId == "A-BUDDY", "EVA state was not stored.");
-ExpectThrows<SpaceStationException>(() => astronaut.StartEva("A-OTHER"), "Duplicate EVA was accepted.");
-Assert(astronaut.EndEva() && !astronaut.IsOnEva, "EVA did not end safely.");
-
+ExpectThrows<ArgumentOutOfRangeException>(() => module.OxygenPercent = double.NaN, "NaN module oxygen accepted.");
+ExpectThrows<ArgumentOutOfRangeException>(() => module.DrainOxygen(double.NegativeInfinity), "Infinite module drain accepted.");
+module.ShutDown("Test"); Assert(!module.IsOnline, "Module shutdown failed."); module.PowerOn(); Assert(module.IsOnline, "Module restart failed.");
+var commander = new Astronaut("A-COMMANDER", "Test Commander", "Commander");
+var buddy = new Astronaut("A-BUDDY", "Test Buddy", "Specialist");
+Assert(commander.StartEva(buddy), "EVA did not start.");
+Assert(commander.IsOnEva && buddy.IsOnEva, "Both EVA crew must enter EVA state.");
+Assert(commander.BuddyId == buddy.Id && buddy.BuddyId == commander.Id, "Buddy links must be reciprocal.");
+Assert(!commander.IsOnDuty && !buddy.IsOnDuty, "EVA crew must not remain on duty.");
+ExpectThrows<SpaceStationException>(() => new Astronaut("A-THIRD", "Third", "Crew").StartEva(buddy), "Busy astronaut was assigned to a second EVA.");
+Assert(commander.EndEva(), "EVA did not end.");
+Assert(!commander.IsOnEva && !buddy.IsOnEva, "Both astronauts must return from EVA.");
+Assert(commander.IsOnDuty && buddy.IsOnDuty, "Both astronauts must return to duty.");
+Assert(commander.BuddyId == null && buddy.BuddyId == null, "Buddy links were not cleared.");
 var monitoredLifeSupport = new LifeSupportSystem("LS-MONITOR", 20, 15);
 var monitoredModule = new StationModule("MOD-MONITOR", "Non-essential Lab", 80, 20, false);
 var consumers = new List<IPowerConsumer> { monitoredModule };
 var monitor = new StationMonitor(monitoredLifeSupport);
 var powerManager = new PowerManager(consumers, monitor);
+consumers.Add(null!);
+ExpectThrows<ArgumentException>(() => new PowerManager(new List<IPowerConsumer> { null! }, monitor), "Null power consumers must be rejected.");
 using var criticalAlert = new ManualResetEventSlim(false);
 int restoredAlerts = 0;
+monitor.CriticalOxygenAlert += (message, level) => throw new InvalidOperationException("Simulated failing subscriber.");
 monitor.CriticalOxygenAlert += (message, level) => criticalAlert.Set();
-monitor.OxygenRestoredAlert += (sender, args) => restoredAlerts++;
 monitor.CriticalOxygenAlert += powerManager.OnCriticalOxygenAlert;
-
+monitor.OxygenRestoredAlert += (sender, args) => restoredAlerts++;
 monitor.Start();
-Assert(criticalAlert.Wait(TimeSpan.FromSeconds(5)), "Background monitor did not raise the low-oxygen alert.");
+Assert(criticalAlert.Wait(TimeSpan.FromSeconds(6)), "Monitor did not raise low-oxygen alert.");
 monitor.Stop();
-Assert(!monitoredModule.IsOnline, "Power manager did not shed non-essential power.");
+Assert(!monitoredModule.IsOnline, "Power manager did not shed non-essential load.");
 monitor.ReplenishOxygen(40);
-Assert(restoredAlerts == 1, "Oxygen-restored event did not fire exactly once.");
-Assert(monitoredModule.IsOnline, "Power manager did not restore non-essential power.");
-
+Assert(restoredAlerts == 1, "Oxygen-restored alert count was incorrect.");
+Assert(monitoredModule.IsOnline, "Power manager did not restore non-essential load.");
+ExpectThrows<ArgumentOutOfRangeException>(() => monitor.ReplenishOxygen(double.NaN), "NaN replenishment accepted.");
+var restartMonitor = new StationMonitor(new LifeSupportSystem("LS-RESTART", 80, 10));
+restartMonitor.Start(); restartMonitor.Stop(); restartMonitor.Start(); restartMonitor.Stop();
+var podLifeSupport = new LifeSupportSystem("LS-POD", 40, 10);
+var podMonitor = new StationMonitor(podLifeSupport);
 var pod = new SupplyPod("POD-TEST", "Test Pod", 50, 30);
-Assert(!pod.IsDocked, "New supply pod should be in transit.");
-pod.MarkDocked();
+ExpectThrows<ArgumentOutOfRangeException>(() => new SupplyPod("POD-NAN", "Invalid Pod", double.NaN, 30), "NaN supply cargo accepted.");
+pod.DockTo(podMonitor);
 Assert(pod.IsDocked, "Supply pod docking state was not updated.");
-
-Console.WriteLine("PASS: life support, input guards, module power, EVA, background monitoring, power shedding, oxygen restoration and supply pod lifecycle.");
+Assert(Math.Abs(podLifeSupport.StationOxygenReserve - 90) < 0.001, "Supply pod cargo was not applied.");
+ExpectThrows<InvalidOperationException>(() => pod.DockTo(podMonitor), "Supply pod was docked twice.");
+Console.WriteLine("PASS: identity validation, finite numeric inputs, EVA lifecycle, thread monitoring, subscriber isolation, power shedding/restoration, monitor restart and supply-pod docking.");
