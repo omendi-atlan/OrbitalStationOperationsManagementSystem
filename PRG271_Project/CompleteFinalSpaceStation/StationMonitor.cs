@@ -26,8 +26,12 @@ namespace ProjectSpaceStation
         {
             lock (_sync)
             {
-                if (_isRunning)
-                    return;
+                if (_monitorThread != null)
+                {
+                    if (_monitorThread.IsAlive)
+                        return;
+                    _monitorThread = null;
+                }
 
                 _stopSignal.Reset();
                 _isRunning = true;
@@ -51,19 +55,28 @@ namespace ProjectSpaceStation
                 _isRunning = false;
                 _stopSignal.Set();
                 threadToJoin = _monitorThread;
-                _monitorThread = null;
             }
 
             if (threadToJoin != null && threadToJoin != Thread.CurrentThread)
                 threadToJoin.Join(TimeSpan.FromSeconds(4));
+
+            lock (_sync)
+            {
+                if (ReferenceEquals(_monitorThread, threadToJoin) &&
+                    (_monitorThread == null || !_monitorThread.IsAlive))
+                    _monitorThread = null;
+            }
 
             Console.WriteLine("[SYSTEM] Background monitoring thread stopped.");
         }
 
         private void RunMonitor()
         {
-            while (_isRunning && !_stopSignal.WaitOne(TimeSpan.FromSeconds(3)))
+            while (_isRunning)
             {
+                if (_stopSignal.WaitOne(TimeSpan.FromSeconds(3)) || !_isRunning)
+                    break;
+
                 bool raiseCriticalAlert = false;
                 double currentLevel;
 
@@ -82,7 +95,7 @@ namespace ProjectSpaceStation
                 }
 
                 if (raiseCriticalAlert)
-                    CriticalOxygenAlert?.Invoke(
+                    RaiseCriticalOxygenAlert(
                         "[ALERT] Critical oxygen reserve. Current level:",
                         currentLevel);
             }
@@ -90,10 +103,10 @@ namespace ProjectSpaceStation
 
         public void ReplenishOxygen(double amount)
         {
-            if (amount <= 0)
-                throw new ArgumentOutOfRangeException(nameof(amount), "Oxygen replenishment must be positive.");
+            if (double.IsNaN(amount) || double.IsInfinity(amount) || amount <= 0)
+                throw new ArgumentOutOfRangeException(nameof(amount), "Oxygen replenishment must be finite and positive.");
 
-            bool raiseRestoredAlert = false;
+            bool raiseRestoredAlert;
 
             lock (_sync)
             {
@@ -108,7 +121,45 @@ namespace ProjectSpaceStation
             }
 
             if (raiseRestoredAlert)
-                OxygenRestoredAlert?.Invoke(this, EventArgs.Empty);
+                RaiseOxygenRestoredAlert();
+        }
+
+        private void RaiseCriticalOxygenAlert(string message, double currentLevel)
+        {
+            AlertEventHandler handlers = CriticalOxygenAlert;
+            if (handlers == null)
+                return;
+
+            foreach (AlertEventHandler handler in handlers.GetInvocationList())
+            {
+                try
+                {
+                    handler(message, currentLevel);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Log("Critical oxygen alert subscriber failed: " + ex);
+                }
+            }
+        }
+
+        private void RaiseOxygenRestoredAlert()
+        {
+            EventHandler handlers = OxygenRestoredAlert;
+            if (handlers == null)
+                return;
+
+            foreach (EventHandler handler in handlers.GetInvocationList())
+            {
+                try
+                {
+                    handler(this, EventArgs.Empty);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Log("Oxygen-restored alert subscriber failed: " + ex);
+                }
+            }
         }
     }
 }
