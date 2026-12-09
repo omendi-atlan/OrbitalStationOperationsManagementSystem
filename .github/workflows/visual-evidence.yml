@@ -1,0 +1,54 @@
+name: Capture console visual evidence
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: visual-evidence-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: microsoft/setup-msbuild@v2
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build the actual console application
+        shell: pwsh
+        run: msbuild "PRG271_Project/CompleteFinalSpaceStation/CompleteFinalSpaceStation.csproj" /m /p:Configuration=Release /p:Platform=AnyCPU /verbosity:minimal
+      - name: Execute real menu workflows and capture terminal output
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "assets/demonstrations" | Out-Null
+          $exe = Resolve-Path ".\PRG271_Project\CompleteFinalSpaceStation\bin\Release\CompleteFinalSpaceStation.exe"
+          $inputLines = @("1", "2", "3", "A-100", "4", "5")
+          $transcript = $inputLines -join [Environment]::NewLine
+          $output = $transcript | & $exe 2>&1
+          $exitCode = $LASTEXITCODE
+          $output | Out-File -FilePath "assets/demonstrations/orbital-console-session.txt" -Encoding utf8
+          if ($exitCode -ne 0) { throw "Console exited with code $exitCode" }
+          $captured = Get-Content "assets/demonstrations/orbital-console-session.txt" -Raw
+          if ($captured -notmatch "ORBITAL COMMAND CONSOLE") { throw "Actual application menu was not captured." }
+          if ($captured -notmatch "SYSTEM STATUS") { throw "Station status workflow was not captured." }
+          if ($captured -notmatch "Supply pod docked") { throw "Resupply workflow was not captured." }
+          if ($captured -notmatch "EVA started") { throw "EVA workflow was not captured." }
+          if ($captured -notmatch "EVA ended safely") { throw "EVA completion was not captured." }
+      - name: Commit verified execution transcript to this branch
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/demonstrations/orbital-console-session.txt
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
+            git commit -m "docs(visual-evidence): capture actual console execution"
+            git push origin "HEAD:${{ github.ref_name }}"
+          }
