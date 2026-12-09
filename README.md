@@ -15,6 +15,14 @@ This repository contains a restored C# console application and its original stat
 - Manages a crew roster, validates EVA buddy availability, and prevents removal of an astronaut while on EVA.
 - Demonstrates encapsulation, abstraction, inheritance, polymorphism, interfaces, custom exceptions, delegates/events, threading, locking and file logging.
 
+## Actual console execution evidence
+
+The following transcript was captured by building and running the repository's C# executable on a Windows GitHub Actions runner. The automated session exercised station status, resupply docking, EVA start/end and clean shutdown.
+
+[Read the captured console session](assets/demonstrations/orbital-console-session.txt)
+
+This is authentic process output, not a mock terminal image or a video recording. See [visual evidence provenance and reproduction](docs/VISUAL_EVIDENCE.md) for the capture workflow and its limitations.
+
 ## Requirements
 
 - Windows 10 or later
