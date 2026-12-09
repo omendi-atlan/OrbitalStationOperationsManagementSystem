@@ -1,0 +1,60 @@
+[SYSTEM] Background station monitoring thread started.
+
+--- ORBITAL COMMAND CONSOLE ---
+1. Check station status
+2. Dock resupply pod
+3. Start EVA
+4. End EVA
+5. Exit system
+6. Hire astronaut
+7. Remove astronaut
+Select option: --- SYSTEM STATUS ---
+Life Support | Station O2 Reserve: 25.0% | Power: 15.0 kW | ONLINE
+Science Lab [MOD-01] | O2: 80.0% | Online (45.0 kW) | non-essential
+Pod Resupply Alpha [POD-99] | O2 cargo: 50.0% | ETA: 120s | IN TRANSIT
+Dave (Commander) – On Duty
+EVA Specialist (Specialist) – On Duty
+Crew roster: 2 astronaut(s)
+
+--- ORBITAL COMMAND CONSOLE ---
+1. Check station status
+2. Dock resupply pod
+3. Start EVA
+4. End EVA
+5. Exit system
+6. Hire astronaut
+7. Remove astronaut
+Select option: 
+[POWER MANAGER] Oxygen reserve restored. Restarting non-essential systems.
+Supply pod docked. Oxygen reserve replenished.
+
+--- ORBITAL COMMAND CONSOLE ---
+1. Check station status
+2. Dock resupply pod
+3. Start EVA
+4. End EVA
+5. Exit system
+6. Hire astronaut
+7. Remove astronaut
+Select option: Enter EVA buddy ID: EVA started. Buddy assigned: EVA Specialist
+
+--- ORBITAL COMMAND CONSOLE ---
+1. Check station status
+2. Dock resupply pod
+3. Start EVA
+4. End EVA
+5. Exit system
+6. Hire astronaut
+7. Remove astronaut
+Select option: EVA ended safely.
+
+--- ORBITAL COMMAND CONSOLE ---
+1. Check station status
+2. Dock resupply pod
+3. Start EVA
+4. End EVA
+5. Exit system
+6. Hire astronaut
+7. Remove astronaut
+Select option: [SYSTEM] Background monitoring thread stopped.
+Orbital Command Console shut down.
